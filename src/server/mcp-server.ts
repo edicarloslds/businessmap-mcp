@@ -43,12 +43,7 @@ export class BusinessMapMcpServer {
    * Initialize the server by verifying the BusinessMap API connection
    */
   async initialize(): Promise<void> {
-    try {
-      await this.businessMapClient.initialize();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      throw new Error(`Failed to initialize BusinessMap MCP Server: ${message}`, { cause: error });
-    }
+    await this.businessMapClient.initialize();
   }
 
   private setupTools(): void {

@@ -3,6 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { describeStartupError, isRetryableConnectionError } from './client/connection-error.js';
 import { config, validateConfig } from './config/environment.js';
 import { BusinessMapMcpServer } from './server/mcp-server.js';
 import { logger } from './utils/logger.js';
@@ -26,17 +27,15 @@ async function initializeWithRetry(server: BusinessMapMcpServer): Promise<void> 
       return;
     } catch (error) {
       retryCount++;
-      const message = error instanceof Error ? error.message : 'Unknown error';
-
-      if (retryCount < maxRetries) {
-        logger.warn(`Connection attempt ${retryCount} failed: ${message}`);
-        logger.info(`🔄 Retrying in ${retryDelay / 1000} seconds... (${retryCount}/${maxRetries})`);
-        await new Promise((resolve) => setTimeout(resolve, retryDelay));
-      } else {
-        logger.error(`Failed to connect to BusinessMap API after ${maxRetries} attempts: ${message}`);
-        logger.error('💡 Please check your API URL and token configuration');
+      if (retryCount >= maxRetries || !isRetryableConnectionError(error)) {
         throw error;
       }
+
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      logger.warn(
+        `Connection attempt ${retryCount}/${maxRetries} failed: ${message}. Retrying in ${retryDelay / 1000}s...`
+      );
+      await new Promise((resolve) => setTimeout(resolve, retryDelay));
     }
   }
 }
@@ -47,8 +46,6 @@ async function main() {
     validateConfig();
 
     logger.info(`🚀 Starting ${config.server.name} v${config.server.version}`);
-    logger.info(`📡 BusinessMap API: ${config.businessMap.apiUrl}`);
-    logger.info(`🔒 Read-only mode: ${config.businessMap.readOnlyMode ? 'enabled' : 'disabled'}`);
 
     // Setup transport based on configuration
     if (config.transport.type === 'http') {
@@ -72,7 +69,9 @@ async function main() {
       logger.info('💡 Use Ctrl+C to stop the server');
     }
   } catch (error) {
-    logger.error('Failed to start BusinessMap MCP Server:', error);
+    logger.debug('Startup error details:', error);
+    // Keep the cause last and on one line: MCP clients show stderr as a single block of text
+    logger.error(`Failed to start BusinessMap MCP Server: ${describeStartupError(error)}`);
     process.exit(1);
   }
 }
