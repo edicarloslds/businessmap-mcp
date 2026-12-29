@@ -12,7 +12,7 @@ import {
 import { BusinessMapConfig } from '../types/index.js';
 import { logger } from '../utils/logger.js';
 import { getRequestContext } from '../utils/request-context.js';
-import { BusinessMapApiError, transformAxiosError } from './businessmap-error.js';
+import { transformAxiosError } from './businessmap-error.js';
 
 /**
  * BusinessMap API client, organized in domain modules.
@@ -108,47 +108,21 @@ export class BusinessMapClient {
       return;
     }
 
-    try {
-      // Verify configuration first
-      if (!this.config.apiUrl) {
-        throw new Error(
-          'API URL is not configured. Please set BUSINESSMAP_API_URL environment variable.'
-        );
-      }
-
-      if (!this.config.apiToken) {
-        throw new Error(
-          'API Token is not configured. Please set BUSINESSMAP_API_TOKEN environment variable.'
-        );
-      }
-
-      // Try to perform a health check first
-      const isHealthy = await this.utility.healthCheck();
-      if (!isHealthy) {
-        throw new Error('API connection failed - please check your API URL and token');
-      }
-
-      // Try to fetch API info to verify authentication
-      try {
-        await this.utility.getApiInfo();
-      } catch (error) {
-        if (error instanceof BusinessMapApiError && error.status === 401) {
-          throw new Error(
-            'Authentication failed - please verify your API token has the correct permissions',
-            { cause: error }
-          );
-        }
-        throw new Error(
-          `API verification failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          { cause: error }
-        );
-      }
-
-      this.isInitialized = true;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      throw new Error(`Failed to initialize BusinessMap client: ${message}`, { cause: error });
+    if (!this.config.apiUrl) {
+      throw new Error(
+        'API URL is not configured. Please set BUSINESSMAP_API_URL environment variable.'
+      );
     }
+
+    if (!this.config.apiToken) {
+      throw new Error(
+        'API Token is not configured. Please set BUSINESSMAP_API_TOKEN environment variable.'
+      );
+    }
+
+    // Let the API error through as is: its status and message are the actual cause
+    await this.utility.verifyConnection();
+    this.isInitialized = true;
   }
 
   /**

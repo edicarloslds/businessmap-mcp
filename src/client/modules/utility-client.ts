@@ -3,12 +3,19 @@ import { BaseClientModuleImpl } from './base-client.js';
 
 export class UtilityClient extends BaseClientModuleImpl {
   /**
+   * Verify connectivity and credentials, throwing the API error on failure.
+   * Uses /me because /health may not exist.
+   */
+  async verifyConnection(): Promise<void> {
+    await this.http.get('/me');
+  }
+
+  /**
    * Check if the API is healthy and accessible
    */
   async healthCheck(): Promise<boolean> {
     try {
-      // Use /me endpoint as health check since /health may not exist
-      await this.http.get('/me');
+      await this.verifyConnection();
       return true;
     } catch (error) {
       // Log the actual error for debugging
